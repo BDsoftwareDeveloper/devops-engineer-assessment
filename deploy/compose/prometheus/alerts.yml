@@ -1,0 +1,77 @@
+
+groups:
+  - name: application-alerts
+    rules:
+      - alert: ApplicationDown
+        expr: up{job="assessment-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Assessment API is unavailable"
+
+      - alert: HighHTTP5xxRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="assessment-api",status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{job="assessment-api"}[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP 5xx rate exceeds 5%"
+
+      - alert: HighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_request_duration_seconds_bucket{job="assessment-api"}[5m])
+            )
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Application p95 latency exceeds 500ms"
+
+  - name: infrastructure-alerts
+    rules:
+      - alert: HighHostMemory
+        expr: |
+          100 * (
+            1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
+          ) > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage exceeds 90%"
+
+      - alert: HighRootDiskUsage
+        expr: |
+          100 * (
+            1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+          ) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root disk usage exceeds 85%"
+
+      - alert: ContainerMemoryHigh
+        expr: |
+          (
+            container_memory_working_set_bytes{name!=""}
+            /
+            container_spec_memory_limit_bytes{name!=""}
+          ) > 0.90
+          and container_spec_memory_limit_bytes{name!=""} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container memory exceeds 90% of its limit"

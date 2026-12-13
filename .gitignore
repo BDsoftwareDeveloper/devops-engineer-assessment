@@ -1,0 +1,29 @@
+.env
+.env.*
+!.env.example
+
+*.log
+logs/
+coverage.out
+bin/
+tmp/
+
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Keep Terraform dependency lock file tracked
+# Local backups
+*.backup
+*.bak
+
+# Secrets and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+.terraform/

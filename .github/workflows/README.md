@@ -1,0 +1,1 @@
+The CI starter runs Go tests and builds on pull requests and pushes to main. The assessment's complete workflow still needs linting, coverage threshold enforcement, Hadolint, ShellCheck, Trivy, multi-architecture image publication, immutable SHA/version tags, AWS deployment through SSM, smoke testing, and rollback.
