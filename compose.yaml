@@ -1,6 +1,7 @@
 
 services:
   app:
+    mem_limit: 256m
     build:
       context: .
       dockerfile: Dockerfile
@@ -25,6 +26,7 @@ services:
       - assessment
 
   prometheus:
+    mem_limit: 512m
     image: prom/prometheus:v3.5.0
     container_name: assessment-prometheus
     restart: unless-stopped
@@ -44,6 +46,7 @@ services:
       - assessment
 
   grafana:
+    mem_limit: 512m
     image: grafana/grafana:12.1.0
     container_name: assessment-grafana
     restart: unless-stopped
@@ -66,6 +69,7 @@ services:
       - assessment
 
   loki:
+    mem_limit: 512m
     image: grafana/loki:3.5.3
     container_name: assessment-loki
     restart: unless-stopped
@@ -78,6 +82,7 @@ services:
       - assessment
 
   alloy:
+    mem_limit: 256m
     image: grafana/alloy:v1.10.2
     container_name: assessment-alloy
     restart: unless-stopped
@@ -95,6 +100,7 @@ services:
       - assessment
 
   node-exporter:
+    mem_limit: 128m
     image: prom/node-exporter:v1.9.1
     container_name: assessment-node-exporter
     restart: unless-stopped
@@ -112,6 +118,7 @@ services:
       - assessment
 
   cadvisor:
+    mem_limit: 256m
     image: ghcr.io/google/cadvisor:v0.60.5
     container_name: assessment-cadvisor
     restart: unless-stopped

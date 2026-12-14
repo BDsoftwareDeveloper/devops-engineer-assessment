@@ -26,7 +26,7 @@ for arg in "$@"; do
   esac
 done
 
-for cmd in awk df free getconf ps date sleep; do
+for cmd in awk df free getconf ps date sleep head tail tr; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "Required command not found: $cmd" >&2
     exit 2

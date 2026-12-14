@@ -34,6 +34,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: assessment-api-config
+            - secretRef:
+                name: assessment-api-secret
           readinessProbe:
             httpGet:
               path: /health
