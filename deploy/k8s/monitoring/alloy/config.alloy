@@ -1,0 +1,80 @@
+discovery.kubernetes "pods" {
+  role = "pod"
+}
+
+discovery.relabel "pod_logs" {
+  targets = discovery.kubernetes.pods.targets
+
+  // Collect only pods running on this Alloy instance's node.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_node_name"]
+    action        = "keep"
+    regex         = sys.env("NODE_NAME")
+  }
+
+  // Keep useful, low-cardinality Loki labels.
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "app"
+  }
+
+  // Kubernetes container log directory:
+  // /var/log/pods/<namespace>_<pod>_<uid>/<container>/*.log
+  rule {
+    source_labels = [
+      "__meta_kubernetes_namespace",
+      "__meta_kubernetes_pod_name",
+      "__meta_kubernetes_pod_uid",
+      "__meta_kubernetes_pod_container_name",
+    ]
+    separator     = ";"
+    regex         = "([^;]+);([^;]+);([^;]+);([^;]+)"
+    target_label  = "__path__"
+    replacement   = "/var/log/pods/$1_$2_$3/$4/*.log"
+  }
+}
+
+loki.source.file "pod_logs" {
+  targets       = discovery.relabel.pod_logs.output
+  forward_to    = [loki.process.pod_logs.receiver]
+  tail_from_end = true
+}
+
+loki.process "pod_logs" {
+  stage.cri {}
+
+  stage.json {
+    expressions = {
+      level = "level",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki.assessment.svc.cluster.local:3100/loki/api/v1/push"
+  }
+}

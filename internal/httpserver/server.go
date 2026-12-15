@@ -11,6 +11,11 @@ import (
 	"time"
 )
 
+var durationBuckets = []float64{
+	0.005, 0.01, 0.025, 0.05, 0.1,
+	0.25, 0.5, 1, 2.5, 5,
+}
+
 type response struct {
 	Status string `json:"status"`
 	App    string `json:"app,omitempty"`
@@ -26,6 +31,7 @@ type metricKey struct {
 type metricValue struct {
 	count    uint64
 	duration float64
+	buckets  []uint64
 }
 
 type Server struct {
@@ -59,8 +65,20 @@ func (s *Server) instrument(route string, next http.HandlerFunc) http.HandlerFun
 		s.mu.Lock()
 		key := metricKey{method: r.Method, route: route, status: rec.status}
 		value := s.metrics[key]
+
+		if value.buckets == nil {
+			value.buckets = make([]uint64, len(durationBuckets))
+		}
+
 		value.count++
 		value.duration += seconds
+
+		for i, upperBound := range durationBuckets {
+			if seconds <= upperBound {
+				value.buckets[i]++
+			}
+		}
+
 		s.metrics[key] = value
 		s.mu.Unlock()
 
@@ -81,18 +99,56 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) metricsHandler(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+
 	_, _ = fmt.Fprintln(w, "# HELP http_requests_total Total HTTP requests.")
 	_, _ = fmt.Fprintln(w, "# TYPE http_requests_total counter")
-	_, _ = fmt.Fprintln(w, "# HELP http_request_duration_seconds_sum Total HTTP request duration in seconds.")
-	_, _ = fmt.Fprintln(w, "# TYPE http_request_duration_seconds_sum counter")
-	_, _ = fmt.Fprintln(w, "# HELP http_request_duration_seconds_count Number of observed HTTP request durations.")
-	_, _ = fmt.Fprintln(w, "# TYPE http_request_duration_seconds_count counter")
+
+	_, _ = fmt.Fprintln(w, "# HELP http_request_duration_seconds HTTP request duration in seconds.")
+	_, _ = fmt.Fprintln(w, "# TYPE http_request_duration_seconds histogram")
+
 	for key, value := range s.metrics {
-		labels := fmt.Sprintf(`method="%s",route="%s",status="%d"`, key.method, key.route, key.status)
+		labels := fmt.Sprintf(
+			`method="%s",route="%s",status="%d"`,
+			escapeLabel(key.method),
+			escapeLabel(key.route),
+			key.status,
+		)
+
 		_, _ = fmt.Fprintf(w, "http_requests_total{%s} %d\n", labels, value.count)
-		_, _ = fmt.Fprintf(w, "http_request_duration_seconds_sum{%s} %s\n", labels, strconv.FormatFloat(value.duration, 'f', 6, 64))
-		_, _ = fmt.Fprintf(w, "http_request_duration_seconds_count{%s} %d\n", labels, value.count)
+
+		for i, upperBound := range durationBuckets {
+			bucketLabels := labels + `,le="` + strconv.FormatFloat(upperBound, 'f', -1, 64) + `"`
+			_, _ = fmt.Fprintf(
+				w,
+				"http_request_duration_seconds_bucket{%s} %d\n",
+				bucketLabels,
+				value.buckets[i],
+			)
+		}
+
+		infiniteLabels := labels + `,le="+Inf"`
+		_, _ = fmt.Fprintf(
+			w,
+			"http_request_duration_seconds_bucket{%s} %d\n",
+			infiniteLabels,
+			value.count,
+		)
+
+		_, _ = fmt.Fprintf(
+			w,
+			"http_request_duration_seconds_sum{%s} %s\n",
+			labels,
+			strconv.FormatFloat(value.duration, 'f', 6, 64),
+		)
+
+		_, _ = fmt.Fprintf(
+			w,
+			"http_request_duration_seconds_count{%s} %d\n",
+			labels,
+			value.count,
+		)
 	}
 }
 
@@ -112,7 +168,10 @@ func (w *statusWriter) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-// Keep this helper available for safe label formatting if new labels are added.
 func escapeLabel(value string) string {
-	return strings.NewReplacer(`\\`, `\\\\`, `"`, `\\"`, "\n", `\\n`).Replace(value)
+	return strings.NewReplacer(
+		`\\`, `\\\\`,
+		`"`, `\"`,
+		"\n", `\n`,
+	).Replace(value)
 }

@@ -1,6 +1,6 @@
 # DevOps Engineer Assessment — Go Service
 
-A hands-on, single-host lab project for the DevOps Engineer assessment. The repository is structured to grow from a tested Go service into Docker Compose observability, Kubernetes, Terraform/AWS, and GitHub Actions delivery.
+A hands-on, single-host lab project for the DevOps Engineer assessment. The repository demonstrates a Go HTTP service, Docker Compose observability, Kubernetes deployment, Terraform-based AWS infrastructure, and GitHub Actions CI/CD.
 
 ## Current implementation status
 
@@ -16,18 +16,20 @@ A hands-on, single-host lab project for the DevOps Engineer assessment. The repo
 - [x] Six Prometheus alert rules loaded and validated
 - [x] ApplicationDown alert tested through pending, firing, and recovery
 - [ ] Grafana UI verification of data sources, Explore queries, and all dashboards
-- [ ] Kubernetes HPA and rollout/rollback exercise
-- [ ] Terraform AWS infrastructure and remote state
-- [ ] GitHub Actions build, scan, publish, deploy, smoke test, and rollback
+- [x] Kubernetes Kind deployment, HPA scaling, rollout, and rollback
+- [x] Terraform AWS infrastructure configuration and local validation
+- [x] GitHub Actions CI, vulnerability scanning, and multi-architecture GHCR publishing
+- [ ] AWS deployment and remote Terraform state configuration
+- [ ] AWS deployment smoke testing and automated rollback
 
-The observability stack has been validated through API queries and log ingestion tests. Grafana UI verification remains outstanding. Do not treat this starter lab as a completed assessment submission.
+The Go service, Docker Compose observability stack, Kubernetes exercises, Terraform configuration, and CI image publishing have been implemented. Grafana UI verification and real AWS deployment remain outstanding. Terraform has been validated locally; AWS resources have not been provisioned.
 
 ## Prerequisites
 
 - Go 1.23+
 - Docker Engine and Docker Compose plugin
 - Git
-- Optional later stages: Terraform, kubectl, kind, AWS CLI
+- Optional: Terraform, kubectl, Kind, AWS CLI
 
 ## Run locally
 
@@ -164,17 +166,20 @@ deploy/compose/grafana/dashboards/
 The dashboards cover:
 
 **Application Dashboard**
+
 - HTTP requests per second by method
 - HTTP 5xx response rate
 - p50, p95, and p99 request latency
 - Application logs from Loki
 
 **Host Health Dashboard**
+
 - CPU utilization
 - Memory utilization
 - Root filesystem utilization
 
 **Container Health Dashboard**
+
 - Container memory working set
 - Container memory usage relative to configured limits
 
@@ -188,6 +193,8 @@ Access Grafana locally at:
 ```text
 http://localhost:3000
 ```
+
+Grafana UI verification of data sources, Explore queries, and dashboard panels remains outstanding.
 
 ### Loki and Alloy
 
@@ -287,6 +294,119 @@ The active alerts endpoint returned an empty alert list after recovery.
 
 This validates the alert evaluation, pending duration, firing state, and recovery behavior.
 
+## Kubernetes deployment
+
+Kubernetes manifests are maintained in `deploy/k8s/` and include:
+
+- Namespace, ConfigMap, Deployment, and Service.
+- Horizontal Pod Autoscaler configuration.
+- Kustomize configuration.
+- Three-node Kind cluster configuration.
+
+The local Kind exercise verified:
+
+- HPA scaling from 2 to 5 replicas.
+- Scaling back from 5 to 2 replicas.
+- Deployment rollout.
+- Deployment rollback.
+
+Apply the manifests with:
+
+```bash
+kubectl apply -k deploy/k8s
+kubectl get pods -n assessment
+kubectl get hpa -n assessment
+```
+
+Inspect deployment status:
+
+```bash
+kubectl rollout status deployment/assessment-api -n assessment
+kubectl rollout history deployment/assessment-api -n assessment
+```
+
+## Terraform AWS infrastructure
+
+The AWS infrastructure configuration is maintained in `infra/terraform/`.
+
+It defines:
+
+- VPC and public subnet.
+- Internet Gateway and routing.
+- Security group without inbound rules.
+- EC2 instance.
+- IAM instance profile and Systems Manager access.
+- CloudWatch log group and instance logging configuration.
+- Encrypted gp3 root volume.
+- IMDSv2 enforcement.
+- Staging and production variable files.
+
+### Security design
+
+The instance is designed for SSM-based administration without inbound security-group rules.
+
+The application binds to loopback and can be accessed through SSM port forwarding.
+
+The infrastructure uses:
+
+- Systems Manager instead of direct SSH access.
+- Scoped CloudWatch Logs permissions.
+- Encrypted EC2 root storage.
+- IMDSv2 enforcement.
+- Configurable CloudWatch log retention.
+
+### Local Terraform validation
+
+Format:
+
+```bash
+terraform -chdir=infra/terraform fmt -check -recursive
+```
+
+Initialize providers without configuring a remote backend:
+
+```bash
+terraform -chdir=infra/terraform init -backend=false
+```
+
+Validate configuration:
+
+```bash
+terraform -chdir=infra/terraform validate
+```
+
+Environment variable files:
+
+```text
+infra/terraform/staging.tfvars
+infra/terraform/production.tfvars
+```
+
+The configuration has been validated locally. AWS provisioning, remote state configuration, and real deployment have not been tested because an AWS environment is not currently available.
+
+See [Terraform documentation](infra/terraform/README.md) for prerequisites and deployment guidance.
+
+## GitHub Actions and container publishing
+
+The workflow in `.github/workflows/ci.yml` covers:
+
+- Go formatting, static analysis, and tests.
+- Shell and Docker configuration checks.
+- Kubernetes manifest validation.
+- Container vulnerability scanning.
+- Multi-architecture container image build.
+- Publishing images to GitHub Container Registry (GHCR).
+
+Container image:
+
+```text
+ghcr.io/bdsoftwaredeveloper/devops-engineer-assessment
+```
+
+The CI and image publishing workflow has completed successfully.
+
+AWS deployment, deployment smoke tests, and automated rollback are not yet implemented or verified.
+
 ## Security and lab safety
 
 - The application and Grafana host ports are bound to loopback (`127.0.0.1`).
@@ -309,7 +429,12 @@ chmod +x scripts/system_health.sh
 ./scripts/system_health.sh --json
 ```
 
-Thresholds can be overridden with `CPU_WARN_PERCENT`, `MEM_WARN_PERCENT`, `DISK_WARN_PERCENT`, and `LOAD_WARN_PER_CORE`.
+Thresholds can be overridden with:
+
+- `CPU_WARN_PERCENT`
+- `MEM_WARN_PERCENT`
+- `DISK_WARN_PERCENT`
+- `LOAD_WARN_PER_CORE`
 
 ## Project layout
 
@@ -318,16 +443,20 @@ cmd/server/             Go entry point
 internal/httpserver/    HTTP handlers and server lifecycle
 scripts/                Host health script
 deploy/compose/         Compose and monitoring configuration
-deploy/k8s/             Kubernetes manifests
-infra/terraform/        Terraform starter
-.github/workflows/      CI workflow starter
+deploy/k8s/             Kubernetes manifests, HPA, and Kind configuration
+infra/terraform/        AWS infrastructure configuration
+.github/workflows/      GitHub Actions CI and image publishing
 ```
 
 ## Next steps
 
 1. Complete Grafana UI verification, including data source tests, Explore queries, and dashboard panels.
-2. Validate Prometheus alert expressions and test additional alert conditions.
-3. Deploy to a local kind cluster using non-overlapping Pod/Service CIDRs.
-4. Implement and test AWS Terraform in a disposable environment.
-5. Complete GitHub Actions CI/CD, image scanning, deployment, smoke testing, and rollback.
+2. Validate additional Prometheus alert conditions.
+3. Configure and test remote Terraform state and state locking.
+4. Provision AWS infrastructure in an authorized disposable AWS environment.
+5. Implement and verify AWS deployment, smoke testing, and rollback automation.
 6. Capture assessment evidence, including architecture diagrams, dashboards, alert transitions, test results, and deployment logs.
+
+---
+
+**Project status:** Core application, observability, Kubernetes, Terraform configuration, and CI image publishing are implemented. Grafana UI verification and actual AWS deployment remain outstanding.

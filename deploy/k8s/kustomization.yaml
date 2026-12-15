@@ -6,3 +6,8 @@ resources:
   - configmap.yaml
   - deployment.yaml
   - hpa.yaml
+  - monitoring/configmap.yaml
+  - monitoring/prometheus.yaml
+  - monitoring/loki
+  - monitoring/alloy
+  - monitoring/grafana

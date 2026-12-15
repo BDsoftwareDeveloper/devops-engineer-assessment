@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: assessment
+
+resources:
+  - grafana.yaml
+
+configMapGenerator:
+  - name: grafana-datasources
+    files:
+      - datasources.yml
+  - name: grafana-dashboard-provisioning
+    files:
+      - dashboards.yml
+  - name: grafana-dashboards
+    files:
+      - application.json
+      - container-health.json
+      - host-health.json
+
+generatorOptions:
+  disableNameSuffixHash: true
